@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+  Self-hosted captcha page, opened by the app during registration (/captcha/registration/) and rate-limit
+  challenges (/captcha/challenge/). The phone finds a nonce such that
+  SHA-256("<action>:<timestampMillis>:<salt>:<nonce>") starts with BITS zero bits, then hands the result back to
+  the app as signalcaptcha://signal-pow.selfhost.<action>.<timestampMillis>-<salt>-<nonce>.
+  The server checks it in ProofOfWorkCaptchaClient. Nothing is loaded from third parties.
+  Served by the "captcha" container (Caddy templates fill in the values below).
+-->
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+  <title>{{env "APP_NAME"}}</title>
+  <style>
+    :root { color-scheme: light dark; --fg: #1b1b1b; --bg: #ffffff; --muted: #5f6368; --accent: #2c6bed; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #e8eaed; --bg: #121212; --muted: #9aa0a6; --accent: #8ab4f8; } }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
+           font-family: system-ui, "Noto Sans Arabic", sans-serif; text-align: center; }
+    main { padding: 24px 16px; max-width: 420px; }
+    h1 { font-size: 1.25rem; margin: 0 0 8px; }
+    p { margin: 4px 0; color: var(--muted); line-height: 1.5; }
+    .en { direction: ltr; }
+    progress { width: 100%; height: 8px; margin: 20px 0 8px; accent-color: var(--accent); }
+    .error { color: #d93025; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>جارٍ التحقّق من أنك لست برنامجاً آلياً…</h1>
+  <p class="en">Checking that you're not an automated program…</p>
+  <progress id="progress" max="100"></progress>
+  <p id="status">يستغرق هذا بضع ثوانٍ · <span class="en">This takes a few seconds</span></p>
+</main>
+<script>
+(async () => {
+  const BITS = parseInt("{{env "CAPTCHA_POW_BITS" | default "18"}}", 10) || 18;
+  const action = location.pathname.includes("/challenge") ? "challenge" : "registration";
+  const status = document.getElementById("status");
+  const progress = document.getElementById("progress");
+
+  if (!(window.crypto && crypto.subtle)) {
+    status.className = "error";
+    status.textContent = "هذا المتصفح لا يدعم التحقّق · This browser can't run the check";
+    return;
+  }
+
+  const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+  const issued = Date.now();
+  const prefix = action + ":" + issued + ":" + salt + ":";
+  const encoder = new TextEncoder();
+  const expected = 2 ** BITS;   // average number of attempts
+
+  const zeroBits = (buffer) => {
+    const bytes = new Uint8Array(buffer);
+    let bits = 0;
+    for (const b of bytes) {
+      if (b === 0) { bits += 8; continue; }
+      return bits + Math.clz32(b) - 24;
+    }
+    return bits;
+  };
+
+  const BATCH = 512;
+  for (let start = 0; ; start += BATCH) {
+    const hashes = await Promise.all(Array.from({ length: BATCH }, (_, i) =>
+      crypto.subtle.digest("SHA-256", encoder.encode(prefix + (start + i)))));
+    for (let i = 0; i < BATCH; i++) {
+      if (zeroBits(hashes[i]) >= BITS) {
+        progress.value = 100;
+        const result = "signalcaptcha://signal-pow.selfhost." + action + "." + issued + "-" + salt + "-" + (start + i);
+        window.captchaResult = result;   // lets automated tests read the result
+        location.href = result;
+        return;
+      }
+    }
+    // progress is an estimate: the expected work, not a guarantee
+    progress.value = Math.min(95, Math.round(100 * (1 - Math.exp(-(start + BATCH) / expected))));
+  }
+})();
+</script>
+</body>
+</html>
