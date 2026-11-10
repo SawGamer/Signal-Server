@@ -6,9 +6,10 @@ to Signal's users or servers.
 
 ```
                     ┌──────────────── docker compose ─────────────────────────────────────┐
- apps ── HTTPS ──▶  │ caddy ─▶ chat-server ─┬─ redis        (single-node cluster)         │
- (chat.DOMAIN,      │   │                   ├─ dynamodb     (DynamoDB Local: accounts, keys)│
-  cdn.DOMAIN)       │   └──────▶ s3 ◀───────┼─ foundationdb (message queues)              │
+ apps ── HTTPS ──▶  │ traefik ─▶ chat-server ─┬─ redis        (single-node cluster)       │
+ (grpc.chat.DOMAIN, │   │                     ├─ dynamodb     (DynamoDB Local: accounts)  │
+  chat.DOMAIN,      │   └──────▶ s3 ◀─────────┼─ foundationdb (message queues)            │
+  cdn.DOMAIN)       │                         │                                           │
                     │       (SeaweedFS)     └─ registration ──▶ Twilio (SMS / voice codes) │
                     └──────────────────────────────────────────────────────────────────────┘
 ```
@@ -28,8 +29,16 @@ a pluggable config type, so upstream Signal code is unchanged and future Signal 
 ## Requirements
 
 - Linux server with Docker Engine 24+ and the Compose plugin; 4 GB RAM minimum, 8 GB recommended.
-- A domain with DNS `A`/`AAAA` records for `chat.<domain>` and `cdn.<domain>` pointing at the server.
-- Ports 80 and 443 open (Caddy obtains Let's Encrypt certificates automatically).
+- A domain with DNS `A`/`AAAA` records for `grpc.chat.<domain>`, `chat.<domain>` and `cdn.<domain>` pointing
+  at the server. They mirror Signal's own layout:
+  - `grpc.chat.<domain>`: what libsignal (and therefore the apps' main chat connection) connects to. Traefik
+    terminates TLS and passes the raw HTTP/2 connection to the server, because WebSockets over HTTP/2 don't
+    survive an ordinary HTTP reverse proxy.
+  - `chat.<domain>`: the apps' other API requests.
+  - `cdn.<domain>`: profile avatars.
+- Ports 80 and 443 open (Traefik obtains Let's Encrypt certificates automatically).
+- Apps built against a libsignal compiled with `LIBSIGNAL_CHAT_HOSTNAME=grpc.chat.<domain>`. Stock libsignal
+  only knows Signal's servers.
 - For real SMS: a Twilio account (see `../registration-service/README.md`).
 
 The build needs Signal's `libsignal-server` from `build-artifacts.signal.org`. A normal server can reach it;
@@ -89,6 +98,15 @@ docker compose up -d registration
 docker run --rm --network host -v "$PWD/build:/b:ro" -v "$PWD/e2e:/e2e:ro" eclipse-temurin:27-jdk \
   java --enable-native-access=ALL-UNNAMED -cp /b/chat-server.jar /e2e/EndToEndTest.java http://127.0.0.1:8080 +15555550100=123456 +15555550101=654321
 ```
+
+`e2e/LibsignalChatCheck.java` checks the path the apps really use. It opens libsignal's chat connection to
+`grpc.chat.<domain>` through Traefik and asks the server about an existing account. Run it with a
+`libsignal-client` jar built with `LIBSIGNAL_CHAT_HOSTNAME=grpc.chat.<domain>`.
+
+To test HTTPS without a real domain:
+- set `TLS_CERT_RESOLVER=` (empty) in `.env`;
+- put a certificate for the three hostnames in `secrets/tls/cert.pem` and `secrets/tls/key.pem`;
+- make the machine running the check trust its CA.
 
 ## Operating it
 

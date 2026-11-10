@@ -1,0 +1,76 @@
+{{- /*
+  Public HTTPS entry point (Traefik file provider; Go template, values from the container environment).
+
+  DNS: point grpc.chat.DOMAIN, chat.DOMAIN and cdn.DOMAIN at this server.
+
+  grpc.chat.DOMAIN  TLS is terminated here and the raw connection goes to the chat server's HTTP/2 "omnibus" port,
+                    which handles WebSocket-over-HTTP/2 and gRPC itself. This is what libsignal connects to
+                    (build libsignal with LIBSIGNAL_CHAT_HOSTNAME=grpc.chat.DOMAIN). It must be a TCP route: an
+                    HTTP reverse proxy would drop HTTP/2 WebSockets (RFC 8441 extended CONNECT).
+  chat.DOMAIN       ordinary HTTPS reverse proxy to the REST/WebSocket port (the apps' other requests).
+  cdn.DOMAIN        profile avatars in the S3 bucket "cdn".
+
+  TLS_CERT_RESOLVER=le (default) gets Let's Encrypt certificates. Set it empty to use the certificate in
+  secrets/tls/ instead (local testing).
+*/ -}}
+{{- $domain := env "DOMAIN" -}}
+{{- $resolver := env "TLS_CERT_RESOLVER" -}}
+tcp:
+  routers:
+    chat-grpc:
+      entryPoints: [websecure]
+      rule: "HostSNI(`grpc.chat.{{ $domain }}`)"
+      service: chat-omnibus
+      tls:
+        options: default
+{{- if $resolver }}
+        certResolver: {{ $resolver }}
+{{- end }}
+  services:
+    chat-omnibus:
+      loadBalancer:
+        servers:
+          - address: "chat-server:50051"
+
+http:
+  routers:
+    chat:
+      entryPoints: [websecure]
+      rule: "Host(`chat.{{ $domain }}`)"
+      service: chat-http
+      tls:
+        options: default
+{{- if $resolver }}
+        certResolver: {{ $resolver }}
+{{- end }}
+    cdn:
+      entryPoints: [websecure]
+      rule: "Host(`cdn.{{ $domain }}`)"
+      service: cdn
+      tls:
+        options: default
+{{- if $resolver }}
+        certResolver: {{ $resolver }}
+{{- end }}
+  services:
+    chat-http:
+      loadBalancer:
+        servers:
+          - url: "http://chat-server:8080"
+    cdn:
+      loadBalancer:
+        # SeaweedFS picks the bucket from the Host header, so send "cdn.s3" instead of the public name
+        passHostHeader: false
+        servers:
+          - url: "http://cdn.s3:8333"
+
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      alpnProtocols: [h2, http/1.1]
+{{- if not $resolver }}
+  certificates:
+    - certFile: /certs/cert.pem
+      keyFile: /certs/key.pem
+{{- end }}

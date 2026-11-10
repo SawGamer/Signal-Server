@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-mkdir -p secrets/registration
+mkdir -p secrets/registration secrets/tls
 chmod 700 secrets   # only you (and root) can enter; files inside are readable by the containers' users
 
 # 1. Server keys: zero-knowledge params, sealed-sender certificate, shared secrets
@@ -66,10 +66,12 @@ else
 
   cat > .env <<EOF
 # ---- Your deployment (edit these) ----
-# chat.DOMAIN and cdn.DOMAIN must resolve to this server
+# grpc.chat.DOMAIN, chat.DOMAIN and cdn.DOMAIN must resolve to this server
 DOMAIN=${domain:-example.com}
 APP_NAME=${app_name:-Messenger}
 IOS_BUNDLE_ID=com.example.messenger
+# Optional: email for Let's Encrypt certificate-expiry notices
+ACME_EMAIL=
 
 # ---- Phone verification ----
 # log = print codes to the registration container's log (development only); twilio = real SMS
@@ -99,5 +101,5 @@ cat <<EOF
 Setup complete.
   * BACK UP ./secrets and ./.env somewhere safe. Losing them means every user must re-register.
   * App builds need the values in secrets/public.yml (trust roots and public parameters).
-  * Start:  docker compose up -d        (add --profile public for HTTPS via Caddy)
+  * Start:  docker compose up -d        (add --profile public for HTTPS via Traefik)
 EOF
