@@ -78,6 +78,8 @@ ACME_EMAIL=
 SMS_SENDER=log
 # Codes are sent in the phone's language (Arabic or English); this is the fallback: ar or en
 SMS_DEFAULT_LANGUAGE=ar
+# Captcha difficulty: phones need about 2^N SHA-256 hashes (18 = a few seconds). Raise it if bots get through.
+CAPTCHA_POW_BITS=18
 # Fixed-code numbers that never get an SMS, e.g. +15555550100=123456,+15555550101=654321
 TEST_NUMBERS=
 TWILIO_ACCOUNT_SID=

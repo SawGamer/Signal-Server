@@ -122,10 +122,12 @@ To test HTTPS without a real domain:
 
 ## Limitations: read before a public launch
 
-- **No real captcha.** Without Signal's private spam-filter module, the server accepts any captcha token.
-  Registration abuse (SMS fraud) can then cost you real money. Before launch, add a captcha provider such as
-  hCaptcha through the `SpamFilter` extension point (`service/.../spam/SpamFilter.java`), and turn on Twilio's
-  fraud protection.
+- **The captcha is self-hosted proof-of-work** (`captcha/`, `selfhost.SelfHostedSpamFilter`). The registration page
+  makes the phone spend a few seconds of computation, with no third-party service involved. It stops simple bots,
+  but a determined attacker can pay for the computing power. Raise `CAPTCHA_POW_BITS` if abuse appears; each
+  extra bit doubles the work. Also turn on Twilio's SMS-pumping protection and restrict Geo permissions to the
+  countries you serve. If the server log ever says `No spam filters installed`, the captcha is **off**: every
+  token is accepted. Check that `config/server.yml` contains the `spamFilter:` section.
 - **Push notifications** need your own Firebase (Android) and APNs (iOS) credentials in `secrets/secrets.yml`
   (`fcm.credentials`, `apn.*`). Placeholders are generated so the server starts.
 - **Not yet self-hosted** (the apps will show errors for these features until added):

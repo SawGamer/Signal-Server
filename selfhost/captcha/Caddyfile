@@ -1,0 +1,12 @@
+# Serves the self-hosted captcha page (index.html) for every /captcha/... path.
+# Templates fill in APP_NAME and CAPTCHA_POW_BITS from the environment.
+:8080 {
+	handle /captcha/* {
+		header Cache-Control "no-store"
+		root * /srv
+		rewrite * /index.html
+		templates
+		file_server
+	}
+	respond 404
+}

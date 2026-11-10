@@ -574,3 +574,5 @@ registrationWebAuthn:
   challengeTtl: PT2M
   userHandleBlindingSecret: secret://registrationWebAuthn.userHandleBlindingSecret
 
+spamFilter:
+  environment: selfhost      # loads selfhost.SelfHostedSpamFilter: the self-hosted proof-of-work captcha

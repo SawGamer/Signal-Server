@@ -133,10 +133,9 @@ public class EndToEndTest {
             new UpdateVerificationSessionRequest(null, null, null, null, null, null)), 200,
         VerificationSessionResponse.class);
     if (session.requestedInformation().stream().anyMatch(i -> i.name().equals("CAPTCHA"))) {
-      // Without Signal's private spam filter the server uses a no-op captcha checker; any token with site key
-      // "noop" passes. A public deployment must plug in a real captcha provider.
+      // Solve the self-hosted proof-of-work captcha exactly like selfhost/captcha/index.html does.
       session = send("PATCH", "/v1/verification/session/" + session.id(), null,
-          new UpdateVerificationSessionRequest(null, null, null, "noop.noop.registration.selfhost-e2e", null, null),
+          new UpdateVerificationSessionRequest(null, null, null, solveCaptcha("registration"), null, null),
           200, VerificationSessionResponse.class);
     }
 
@@ -184,6 +183,26 @@ public class EndToEndTest {
     final AccountIdentityResponse response = sendBasic("POST", "/v1/registration", number, password, request, 200,
         AccountIdentityResponse.class);
     return new User(number, password, response.uuid(), registrationId, store);
+  }
+
+  /** SHA-256("<action>:<timestamp>:<salt>:<nonce>") must start with CAPTCHA_POW_BITS (default 18) zero bits. */
+  static String solveCaptcha(final String action) throws Exception {
+    final int bits = Integer.parseInt(System.getenv().getOrDefault("CAPTCHA_POW_BITS", "18"));
+    final String salt = java.util.HexFormat.of().formatHex(bytes(16));
+    final long issued = System.currentTimeMillis();
+    final java.security.MessageDigest sha256 = java.security.MessageDigest.getInstance("SHA-256");
+    for (long nonce = 0; ; nonce++) {
+      final byte[] hash = sha256.digest((action + ":" + issued + ":" + salt + ":" + nonce).getBytes(StandardCharsets.UTF_8));
+      int zeros = 0;
+      for (final byte b : hash) {
+        if (b == 0) { zeros += 8; continue; }
+        zeros += Integer.numberOfLeadingZeros(b & 0xff) - 24;
+        break;
+      }
+      if (zeros >= bits) {
+        return "signal-pow.selfhost." + action + "." + issued + "-" + salt + "-" + nonce;
+      }
+    }
   }
 
   static ECSignedPreKey signedEcPreKey(final int id, final IdentityKeyPair identity) {

@@ -110,6 +110,16 @@ section("registrationWebAuthn", """registrationWebAuthn:
 
 sub("  bundleId: com.example.textsecuregcm\n", "  bundleId: ${IOS_BUNDLE_ID:-com.example.messenger}\n")
 
+# Not in test.yml: without this section the server never loads selfhost.SelfHostedSpamFilter (the
+# proof-of-work captcha) and silently accepts every captcha token.
+if "\nspamFilter:" in out:
+    raise SystemExit("test.yml now has a spamFilter section; review this step")
+out = out.rstrip("\n") + """
+
+spamFilter:
+  environment: selfhost      # loads selfhost.SelfHostedSpamFilter: the self-hosted proof-of-work captcha
+"""
+
 header = """# Signal-Server configuration for SELF-HOSTING (docker compose in this directory).
 #
 # Derived from service/src/test/resources/config/test.yml, the config Signal uses to run the server locally,

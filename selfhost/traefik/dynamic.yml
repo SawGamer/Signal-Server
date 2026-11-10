@@ -43,6 +43,15 @@ http:
 {{- if $resolver }}
         certResolver: {{ $resolver }}
 {{- end }}
+    captcha:
+      entryPoints: [websecure]
+      rule: "Host(`chat.{{ $domain }}`) && PathPrefix(`/captcha/`)"
+      service: captcha
+      tls:
+        options: default
+{{- if $resolver }}
+        certResolver: {{ $resolver }}
+{{- end }}
     cdn:
       entryPoints: [websecure]
       rule: "Host(`cdn.{{ $domain }}`)"
@@ -57,6 +66,10 @@ http:
       loadBalancer:
         servers:
           - url: "http://chat-server:8080"
+    captcha:
+      loadBalancer:
+        servers:
+          - url: "http://captcha:8080"
     cdn:
       loadBalancer:
         # SeaweedFS picks the bucket from the Host header, so send "cdn.s3" instead of the public name

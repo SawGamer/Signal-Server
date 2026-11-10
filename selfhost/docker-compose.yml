@@ -135,12 +135,29 @@ services:
       registration: {condition: service_started}
     networks: [backend]
     env_file: [.env]
+    environment:
+      CAPTCHA_POW_BITS: ${CAPTCHA_POW_BITS:-18}   # must match the captcha page below
     volumes:
       - ./config:/etc/signal:ro
       - ./secrets/secrets.yml:/etc/signal-secrets/secrets.yml:ro
     ports:
       - "127.0.0.1:8080:8080"     # local testing; the public entry point is Traefik (proxy)
       - "127.0.0.1:8081:8081"     # admin: /healthcheck, metrics
+
+  captcha:
+    # Self-hosted proof-of-work captcha page shown by the app during registration (see captcha/index.html)
+    image: caddy:2
+    restart: unless-stopped
+    networks: [backend]
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      APP_NAME: ${APP_NAME}
+      CAPTCHA_POW_BITS: ${CAPTCHA_POW_BITS:-18}
+    volumes:
+      - ./captcha/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./captcha/index.html:/srv/index.html:ro
+    ports:
+      - "127.0.0.1:8090:8080"     # local testing only
 
   # --- public HTTPS entry point (enable with: docker compose --profile public up -d) --------------------------
 
